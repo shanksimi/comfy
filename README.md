@@ -33,6 +33,7 @@ Sau đó khởi động lại ComfyUI.
 | `Shank Wildcard Encode` | Thay thế các mẫu `{a|b|c}` trong prompt bằng giá trị ngẫu nhiên. Hỗ trợ seed và ô hiển thị kết quả. |
 | `Concatenate Text (shanksimi)` | Nối văn bản từ trên xuống, bỏ qua dòng trống. Thêm, xoá hoặc bật/tắt từng dòng, nhập trực tiếp hoặc nối từ cổng STRING. |
 | `Shank Seed` | Cung cấp seed cho KSampler: fixed, random, increment, decrement. |
+| `Anima Role Ref KV Apply (shanksimi)` | Áp dụng adapter Anima Role Ref KV lên model Anima 2B/2.9B từ ảnh nhân vật và ảnh pose tùy chọn, dùng với sampler bất kỳ. |
 
 ## Cấu trúc repo
 
@@ -95,6 +96,7 @@ gọi trực tiếp extension khác được ghi rõ bên dưới.
 | [`ShankSimpleMath`](nodes/simple_math.py) | [ComfyUI Essentials · 9d9f4be](https://github.com/cubiq/ComfyUI_essentials/blob/9d9f4bedfc9f0321c19faf71855e228c93bd0dc9/misc.py#L122) |
 | [`ShankWildcardEncode`](nodes/wildcard_encode.py) | [Impact Pack · 7ff671a](https://github.com/ltdrdata/ComfyUI-Impact-Pack/blob/7ff671ad5f407c3eba907a9b83b6b8c9d13f64b6/modules/impact/impact_pack.py#L2711) |
 | [`ShankAnimaLLLiteApply`](nodes/anima_lllite/__init__.py) | [kohya-ss · b7495bd](https://github.com/kohya-ss/ComfyUI-Anima-LLLite/blob/b7495bd8eb876e334509976896702484ed19cdbb/nodes.py) |
+| [`ShankAnimaRoleRefKVApply`](nodes/anima_role_ref_kv/__init__.py) | [AnticPan/Anima-Role-Ref-KV · v3.1.0](https://huggingface.co/AnticPan/Anima-Role-Ref-KV/tree/main/comfyui), giữ ID gốc `AnimaRoleRefKVApply`. |
 | [`ShankUNETLoader`](nodes/unet_loader.py) | [Image Saver · 2cccbf0](https://github.com/alexopus/ComfyUI-Image-Saver/blob/2cccbf07ca27a86fd2639cf173481f18eab5f4d3/nodes_loaders.py) |
 | [`ShankImageSaverSimple`](nodes/image_saver_simple.py) | [Image Saver · 2cccbf0](https://github.com/alexopus/ComfyUI-Image-Saver/blob/2cccbf07ca27a86fd2639cf173481f18eab5f4d3/nodes.py#L281) |
 | [`ShankMetadata`](nodes/image_saver_simple.py) | [Image Saver · 2cccbf0](https://github.com/alexopus/ComfyUI-Image-Saver/blob/2cccbf07ca27a86fd2639cf173481f18eab5f4d3/nodes.py#L149) |
@@ -116,7 +118,7 @@ gọi trực tiếp extension khác được ghi rõ bên dưới.
 ## License
 
 Mã Shank phát hành theo MIT. Mã bên thứ ba đi kèm có giấy phép riêng,
-gồm GPL-3.0 cho Ultimate SD Upscale và AGPL-3.0 cho mã detector từ Impact Subpack.
+gồm GPL-3.0 cho Ultimate SD Upscale, Anima Role Ref KV và AGPL-3.0 cho mã detector từ Impact Subpack.
 
 ### Thư mục ảnh cho Load Image + Metadata
 
@@ -156,6 +158,25 @@ tên hiển thị. Khi upstream cập nhật, đối chiếu `nodes.py` và
 **Apply Anima ControlNet-LLLite (shanksimi)**, nối model Anima và ảnh điều kiện,
 chọn weights, rồi nối output `MODEL` tới sampler. Với weights inpaint, nối
 thêm mask theo hướng dẫn upstream.
+
+### Anima Role Ref KV Apply (shanksimi)
+
+Node `ShankAnimaRoleRefKVApply` tích hợp bộ ComfyUI của
+[AnticPan/Anima-Role-Ref-KV](https://huggingface.co/AnticPan/Anima-Role-Ref-KV)
+phiên bản `3.1.0`, dùng adapter tham chiếu nhân vật cho Anima 2B/2.9B. Mã tích
+hợp giữ nguyên upstream trong [`nodes/anima_role_ref_kv/`](nodes/anima_role_ref_kv/)
+theo [GPL-3.0](nodes/anima_role_ref_kv/LICENSE); phần này cũng giữ ID gốc
+`AnimaRoleRefKVApply` nên mở được workflow đi kèm model
+(`workflows/anima-role-ref-kv-v3.1.json`). Khi upstream cập nhật, đối chiếu
+`apply.py`, `native.py`, `state.py` với thư mục trên.
+
+Node nhận `MODEL`, `VAE`, file adapter trong `ComfyUI/models/loras/`, ảnh nhân vật
+(`image`) và ảnh pose tùy chọn (`pose_image`), rồi trả `MODEL` đã vá để nối vào
+`KSampler` hoặc sampler bất kỳ. Cần base Anima (`anima-base-v1.0.safetensors`,
+`qwen_3_06b_base.safetensors`, `qwen_image_vae.safetensors`); đặt adapter
+`anima-role-ref-kv-v3.1.safetensors` trong `models/loras/`. Gợi ý: 28 bước,
+CFG 4, BF16, ~1 MP, prompt dạng tag bắt đầu `highres, safe, 1girl/1boy, solo, ...`.
+Dùng v2.0 (và bỏ `pose_image`) khi chỉ cần tham chiếu nhân vật.
 
 ### SeedVR2 Video Upscaler
 

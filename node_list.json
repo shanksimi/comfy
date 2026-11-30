@@ -73,6 +73,37 @@
       "lllite"
     ]
   },
+  "ShankAnimaRoleRefKVApply": {
+    "display_name": "Anima Role Ref KV Apply (shanksimi)",
+    "description": "Áp dụng adapter Anima Role Ref KV (v1.0–v3.1) lên MODEL Anima 2B/2.9B từ ảnh nhân vật và ảnh pose tùy chọn, dùng với sampler bất kỳ. Giữ ID upstream AnimaRoleRefKVApply để mở workflow của model.",
+    "authors": [
+      "AnticPan",
+      "shanksimi"
+    ],
+    "website": "https://huggingface.co/AnticPan/Anima-Role-Ref-KV",
+    "license": "GPL-3.0-only",
+    "tags": [
+      "anima",
+      "reference",
+      "lora",
+      "image-to-image"
+    ]
+  },
+  "AnimaRoleRefKVApply": {
+    "display_name": "Anima Role Ref KV Apply",
+    "description": "ID gốc của adapter Anima Role Ref KV (tương thích workflow đi kèm model). Dùng chung cài đặt với ShankAnimaRoleRefKVApply.",
+    "authors": [
+      "AnticPan"
+    ],
+    "website": "https://huggingface.co/AnticPan/Anima-Role-Ref-KV",
+    "license": "GPL-3.0-only",
+    "tags": [
+      "anima",
+      "reference",
+      "lora",
+      "image-to-image"
+    ]
+  },
   "VHS_LoadVideoFFmpeg": {
     "display_name": "Load Video FFmpeg (Upload)",
     "description": "Chọn hoặc tải lên video, xuất các khung hình, âm thanh và thông tin video.",

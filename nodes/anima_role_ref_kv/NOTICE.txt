@@ -1,0 +1,20 @@
+Anima Role Ref KV v1.0, v2.0, v3.0 and v3.1 are modified derivatives of Anima Base v1.0.
+This independent release is not endorsed, approved, or validated by CircleStone Labs.
+
+The CircleStone Model is licensed by CircleStone Labs LLC under the CircleStone Non-Commercial License. Copyright CircleStone Labs LLC.
+IN NO EVENT SHALL CIRCLESTONE LABS LLC BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH USE OF THIS MODEL.
+
+Rights to the CircleStone Model and its derivatives are granted directly by CircleStone Labs under LICENSE-MODEL.txt. The model license is preserved from the base model distribution used for this release. Code licenses do not replace or expand the model license.
+
+Python inference code in anima_role_ref_kv/ and infer.py: Apache License 2.0 (LICENSE-CODE.txt).
+Parts of anima_role_ref_kv/reference.py are adapted from Hugging Face Diffusers transformer_cosmos.py, Copyright the Hugging Face team, under Apache License 2.0. These files are modified for this release.
+Diffusers source: https://github.com/huggingface/diffusers/tree/5ff8e59ff9fe81c6e2df4fb4c6ea0d97a5df5ab2
+
+ComfyUI integration in comfyui/: GNU General Public License v3.0 (comfyui/LICENSE).
+The integration follows the native Anima/Cosmos model interfaces in ComfyUI:
+https://github.com/Comfy-Org/ComfyUI/tree/cdf272f3514353aab04dc2d9fceef57a260dc156
+ComfyUI includes NVIDIA Cosmos components under Apache License 2.0. Their original notices are retained in the upstream project.
+
+The ComfyUI Apply node builds on the contribution by Filip (maryann088) in PR #3.
+
+All provided code is supplied without warranties; consult the respective full licenses.

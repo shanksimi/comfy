@@ -82,6 +82,16 @@ NODE_CLASS_MAPPINGS["ShankSAMLoader"] = ShankSAMLoader
 NODE_DISPLAY_NAME_MAPPINGS["ShankSAMLoader"] = "SAM Loader (shanksimi)"
 
 try:
+    from . import anima_role_ref_kv
+except Exception:
+    logging.getLogger(__name__).exception(
+        "Anima Role Ref KV nodes failed to load. Check that ComfyUI provides comfy.patcher_extension."
+    )
+else:
+    NODE_CLASS_MAPPINGS.update(anima_role_ref_kv.NODE_CLASS_MAPPINGS)
+    NODE_DISPLAY_NAME_MAPPINGS.update(anima_role_ref_kv.NODE_DISPLAY_NAME_MAPPINGS)
+
+try:
     from . import _seedvr2
 except Exception:
     logging.getLogger(__name__).exception(
