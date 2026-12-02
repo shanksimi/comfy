@@ -20,6 +20,7 @@ from .basic_info import ShankBasicInfo
 from .concatenate_text import ShankConcatenateText
 from .simple_math import ShankSimpleMath
 from .model_patch_loader import ShankModelPatchLoader
+from .canvas import ShankCanvas
 
 NODE_CLASS_MAPPINGS = {**_META_NODE_MAPPINGS, **_WILDCARD_NODE_MAPPINGS, **_SEED_NODE_MAPPINGS, **_LLLITE_NODE_MAPPINGS}
 NODE_DISPLAY_NAME_MAPPINGS = {**_META_DISPLAY_MAPPINGS, **_WILDCARD_DISPLAY_MAPPINGS, **_SEED_DISPLAY_MAPPINGS, **_LLLITE_DISPLAY_MAPPINGS}
@@ -77,6 +78,9 @@ NODE_DISPLAY_NAME_MAPPINGS["ShankSimpleMath"] = "Simple Math (shanksimi)"
 
 NODE_CLASS_MAPPINGS["ShankMetadata"] = ShankMetadata
 NODE_DISPLAY_NAME_MAPPINGS["ShankMetadata"] = "Metadata"
+
+NODE_CLASS_MAPPINGS["ShankCanvas"] = ShankCanvas
+NODE_DISPLAY_NAME_MAPPINGS["ShankCanvas"] = "Canvas (shanksimi)"
 
 NODE_CLASS_MAPPINGS["ShankSAMLoader"] = ShankSAMLoader
 NODE_DISPLAY_NAME_MAPPINGS["ShankSAMLoader"] = "SAM Loader (shanksimi)"

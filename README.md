@@ -33,6 +33,7 @@ Sau đó khởi động lại ComfyUI.
 | `Shank Wildcard Encode` | Thay thế các mẫu `{a|b|c}` trong prompt bằng giá trị ngẫu nhiên. Hỗ trợ seed và ô hiển thị kết quả. |
 | `Concatenate Text (shanksimi)` | Nối văn bản từ trên xuống, bỏ qua dòng trống. Thêm, xoá hoặc bật/tắt từng dòng, nhập trực tiếp hoặc nối từ cổng STRING. |
 | `Shank Seed` | Cung cấp seed cho KSampler: fixed, random, increment, decrement. |
+| `Canvas (shanksimi)` | Tạo canvas trắng theo width/height, ghép tối đa 5 ảnh với khung kéo/thu phóng/xoay trực tiếp trên node. Output: IMAGE. |
 | `Anima Role Ref KV Apply (shanksimi)` | Áp dụng adapter Anima Role Ref KV lên model Anima 2B/2.9B từ ảnh nhân vật và ảnh pose tùy chọn, dùng với sampler bất kỳ. |
 
 ## Cấu trúc repo
@@ -353,6 +354,16 @@ Kéo thanh trượt để xem hai ảnh trong cùng khung hoặc chọn chế đ
 ảnh A/B. Với batch, chọn từng ảnh bằng menu A và B. Node dùng PreviewImage
 của ComfyUI. Hành vi tham chiếu
 [Image Comparer của rgthree](https://github.com/rgthree/rgthree-comfy/blob/bc48c6aaeca87bedbc14245d89f9bc6be37a630e/py/image_comparer.py).
+
+### Canvas (shanksimi)
+
+`ShankCanvas` tạo ảnh nền trắng theo `width` và `height`, rồi ghép tối đa năm
+ảnh từ các cổng `image_1`…`image_5`. Mỗi ảnh được nối sẽ tự xuất hiện một
+khung trên canvas; kéo trong khung để di chuyển, kéo các chấm ở góc để thay
+đổi kích thước và kéo chấm phía trên để xoay (giữ Shift để xoay theo bước
+15°). Bố cục được lưu cùng workflow và node xuất ra `IMAGE` đã ghép theo đúng
+thứ tự cổng. Ảnh từ node LoadImage được hiển thị trực tiếp; các nguồn ảnh
+khác hiển thị khung giữ chỗ nhưng vẫn được ghép đúng vị trí khi chạy.
 
 ### Power Lora Loader (shanksimi)
 

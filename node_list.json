@@ -26,6 +26,15 @@
     "license": "MIT",
     "tags": ["seed", "utils", "vietnamese"]
   },
+  "ShankCanvas": {
+    "display_name": "Canvas (shanksimi)",
+    "description": "Tạo canvas trắng theo width/height, đặt tối đa 5 ảnh vào các khung kéo/thu phóng/xoay được ngay trên node. Xuất IMAGE đã ghép.",
+    "authors": ["shanksimi"],
+    "contact": "",
+    "website": "",
+    "license": "MIT",
+    "tags": ["image", "canvas", "composite", "layout", "vietnamese"]
+  },
   "SeedVR2LoadDiTModel": {
     "display_name": "SeedVR2 (Down)Load DiT Model",
     "description": "Nạp model SeedVR2 và cấu hình offload.",
