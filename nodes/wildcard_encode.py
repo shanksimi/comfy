@@ -14,9 +14,13 @@ Giao diện:
 
 from fnmatch import fnmatchcase
 from pathlib import Path
-import re
-import random
 import math
+import random
+import re
+import threading
+
+_WILDCARD_CACHE_LOCK = threading.Lock()
+_WILDCARD_CACHE = {"signature": None, "entries": None}
 
 
 _ANIMA_BREAK = "shanksimi.anima_break"
@@ -218,6 +222,31 @@ class ShankWildcardEncode:
     def wildcard_entries():
         roots = (Path(__file__).resolve().parent / "wildcards",
                  Path(__file__).resolve().parent.parent / "wildcards")
+
+        files = []
+        signature_items = []
+        for root in roots:
+            if not root.is_dir():
+                continue
+            resolved_root = root.resolve()
+            for path in sorted(root.rglob("*")):
+                suffix = path.suffix.lower()
+                if suffix not in (".txt", ".yaml", ".yml"):
+                    continue
+                if not path.is_file() or resolved_root not in path.resolve().parents:
+                    continue
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                files.append((root, path, suffix))
+                signature_items.append((str(path), stat.st_mtime_ns, stat.st_size))
+
+        signature = tuple(signature_items)
+        with _WILDCARD_CACHE_LOCK:
+            if _WILDCARD_CACHE["signature"] == signature and _WILDCARD_CACHE["entries"] is not None:
+                return {key: list(values) for key, values in _WILDCARD_CACHE["entries"].items()}
+
         entries = {}
 
         def add_yaml(mapping, prefix):
@@ -229,26 +258,23 @@ class ShankWildcardEncode:
                     str(value).strip() for value in mapping if isinstance(value, (str, int, float))
                 ]
 
-        for root in roots:
-            for path in sorted(root.rglob("*")):
-                suffix = path.suffix.lower()
-                if suffix not in (".txt", ".yaml", ".yml"):
-                    continue
-                if not path.is_file() or root.resolve() not in path.resolve().parents:
-                    continue
-                try:
-                    content = path.read_text(encoding="utf-8-sig")
-                except (OSError, UnicodeError):
-                    continue
-                if suffix == ".txt":
-                    key = path.relative_to(root).with_suffix("").as_posix().lower()
-                    entries[key] = [line.strip() for line in content.splitlines()
-                                    if line.strip() and not line.lstrip().startswith("#")]
-                else:
-                    import yaml
-                    add_yaml(yaml.safe_load(content), ())
+        for root, path, suffix in files:
+            try:
+                content = path.read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeError):
+                continue
+            if suffix == ".txt":
+                key = path.relative_to(root).with_suffix("").as_posix().lower()
+                entries[key] = [line.strip() for line in content.splitlines()
+                                if line.strip() and not line.lstrip().startswith("#")]
+            else:
+                import yaml
+                add_yaml(yaml.safe_load(content), ())
 
-        return entries
+        with _WILDCARD_CACHE_LOCK:
+            _WILDCARD_CACHE["signature"] = signature
+            _WILDCARD_CACHE["entries"] = entries
+            return {key: list(values) for key, values in entries.items()}
 
     def populate(self, text, seed):
         rng = random.Random(seed)
