@@ -139,7 +139,7 @@ là commit [`bc48c6a`](https://github.com/rgthree/rgthree-comfy/commit/bc48c6aae
 | Phần | Mã trong repo này | Mã upstream tại commit tham chiếu |
 | --- | --- | --- |
 | Xử lý seed phía server | [nodes/seed.py](nodes/seed.py) | [py/seed.py](https://github.com/rgthree/rgthree-comfy/blob/bc48c6aaeca87bedbc14245d89f9bc6be37a630e/py/seed.py) |
-| Giao diện và xử lý khi queue | [web/seed.js](web/seed.js) | [src_web/comfyui/seed.ts](https://github.com/rgthree/rgthree-comfy/blob/bc48c6aaeca87bedbc14245d89f9bc6be37a630e/src_web/comfyui/seed.ts) |
+| Giao diện và xử lý khi queue | [web/shank_seed.js](web/shank_seed.js) | [src_web/comfyui/seed.ts](https://github.com/rgthree/rgthree-comfy/blob/bc48c6aaeca87bedbc14245d89f9bc6be37a630e/src_web/comfyui/seed.ts) |
 
 Khi kiểm tra bản mới của rgthree, đối chiếu thay đổi của hai file upstream
 kể từ commit tham chiếu. Sau khi áp dụng thay đổi, kiểm tra seed cố định,
