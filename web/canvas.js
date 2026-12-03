@@ -31,9 +31,10 @@ function distance(a, b) {
 
 function addCanvasWidget(node, name, [, options]) {
   const container = document.createElement("div");
-  container.style.cssText = "position:relative;width:100%;height:100%;overflow:hidden;background:#101010;border-radius:6px";
+  container.className = "shank-canvas-container";
+  container.style.cssText = "position:relative;width:100%;height:100%;min-height:120px;overflow:hidden;background:#101010;border-radius:6px;pointer-events:auto";
   const surface = document.createElement("canvas");
-  surface.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:default";
+  surface.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:default;pointer-events:auto";
   container.append(surface);
 
   let widget = null;
@@ -53,13 +54,54 @@ function addCanvasWidget(node, name, [, options]) {
     return input && input.link != null;
   });
 
-  function sourceValue(slot) {
+  function resolveSourceNode(slot) {
     const input = node.inputs?.find(item => item.name === slot);
     if (!input || input.link == null || !node.graph) return null;
-    const link = node.graph.getLink?.(input.link) ?? node.graph.links?.[input.link];
-    const source = link && node.graph.getNodeById(link.origin_id);
-    const value = source?.widgets?.find(item => item.name === "image")?.value;
+    let linkId = input.link;
+    const visited = new Set();
+    while (linkId != null && !visited.has(linkId)) {
+      visited.add(linkId);
+      const link = node.graph.getLink?.(linkId) ?? node.graph.links?.[linkId];
+      const source = link && node.graph.getNodeById(link.origin_id);
+      if (!source) return null;
+      const type = source.comfyClass || source.type || "";
+      if (type === "Reroute" || type === "ShankReroutePrimitive") {
+        linkId = source.inputs?.[0]?.link ?? null;
+        continue;
+      }
+      return source;
+    }
+    return null;
+  }
+
+  function sourceValue(slot) {
+    const source = resolveSourceNode(slot);
+    if (!source) return null;
+    const value = source.widgets?.find(item => item.name === "image")?.value;
     return typeof value === "string" && value.trim() ? value : null;
+  }
+
+  function sourcePreview(slot) {
+    const source = resolveSourceNode(slot);
+    if (!source) return null;
+    const live = source.imgs?.[0];
+    if (live instanceof HTMLImageElement) {
+      const ready = live.complete && live.naturalWidth > 0;
+      if (!ready && !live.dataset.shankCanvasHooked) {
+        live.dataset.shankCanvasHooked = "1";
+        live.addEventListener("load", () => {
+          for (const state of states) {
+            if (auto.has(state.slot) && resolveSourceNode(state.slot) === source) {
+              fitToImage(state, { image: live, ready: true });
+            }
+          }
+          render();
+        }, { once: true });
+      }
+      return { image: live, ready };
+    }
+    const filename = sourceValue(slot);
+    return filename ? shownImage(filename) : null;
   }
 
   function shownImage(filename) {
@@ -117,10 +159,8 @@ function addCanvasWidget(node, name, [, options]) {
   }
 
   function requestImage(state) {
-    const filename = sourceValue(state.slot);
-    if (!filename) return;
-    const entry = shownImage(filename);
-    if (entry.ready) fitToImage(state, entry);
+    const entry = sourcePreview(state.slot);
+    if (entry?.ready) fitToImage(state, entry);
   }
 
   function serialize() {
@@ -235,8 +275,7 @@ function addCanvasWidget(node, name, [, options]) {
 
   function drawState(context, state, canvasWidth, canvasHeight) {
     const frame = frameOf(state);
-    const filename = sourceValue(state.slot);
-    const entry = filename ? shownImage(filename) : null;
+    const entry = sourcePreview(state.slot);
     context.save();
     context.translate(frame.x, frame.y);
     context.rotate((frame.rot * Math.PI) / 180);
@@ -312,6 +351,13 @@ function addCanvasWidget(node, name, [, options]) {
     context.setTransform(scale * ratio, 0, 0, scale * ratio, offX * ratio, offY * ratio);
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvasWidth, canvasHeight);
+    if (states.length === 0) {
+      context.fillStyle = "rgba(0,0,0,0.38)";
+      context.font = `${Math.max(12 / Math.max(scale, 0.0001), Math.min(canvasWidth, canvasHeight) * 0.04)}px sans-serif`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("Nối ảnh vào image_1..image_5 để kéo thả", canvasWidth / 2, canvasHeight / 2);
+    }
     for (const state of states) drawState(context, state, canvasWidth, canvasHeight);
     const active = states.find(state => state.slot === selected);
     if (active) drawSelection(context, active);
@@ -495,8 +541,14 @@ function addCanvasWidget(node, name, [, options]) {
     getMaxHeight: () => 460,
   });
   widget.computeSize = width => [width, desiredHeight(width)];
-  widget.onRemove = () => observer.disconnect();
+  const onAnyExecuted = () => render();
+  api.addEventListener("executed", onAnyExecuted);
+  widget.onRemove = () => {
+    observer.disconnect();
+    api.removeEventListener("executed", onAnyExecuted);
+  };
   watchDimensions();
+  node.__shankCanvasWidget = widget;
 
   const observer = new ResizeObserver(() => render());
   observer.observe(container);
@@ -523,8 +575,9 @@ function addCanvasWidget(node, name, [, options]) {
     return result;
   };
 
-  restore(options.default);
+  restore(options?.default ?? "[]");
   syncSlots(false);
+  refreshSize();
   requestAnimationFrame(render);
 
   return { widget, minWidth: 300 };
@@ -532,7 +585,34 @@ function addCanvasWidget(node, name, [, options]) {
 
 app.registerExtension({
   name: "shanksimi.Canvas",
+  init() {
+    const style = document.createElement("style");
+    style.textContent = `
+      .shank-canvas-container,
+      .shank-canvas-container > canvas {
+        pointer-events: auto;
+      }
+    `;
+    document.head.append(style);
+  },
   getCustomWidgets() {
     return { SHANK_CANVAS: addCanvasWidget };
+  },
+  nodeCreated(node) {
+    if (node.comfyClass !== "ShankCanvas" || node.__shankCanvasWidget) return;
+    const layoutIndex = node.widgets?.findIndex(item => item.name === "layout") ?? -1;
+    const original = layoutIndex >= 0 ? node.widgets[layoutIndex] : null;
+    const initialValue = typeof original?.value === "string" ? original.value : "[]";
+    if (original) {
+      node.widgets.splice(layoutIndex, 1);
+      original.onRemove?.();
+      original.element?.remove();
+    }
+    const { widget } = addCanvasWidget(node, "layout", ["STRING", { default: initialValue }]);
+    const addedIndex = node.widgets.indexOf(widget);
+    if (layoutIndex >= 0 && addedIndex !== -1 && addedIndex !== layoutIndex) {
+      node.widgets.splice(addedIndex, 1);
+      node.widgets.splice(layoutIndex, 0, widget);
+    }
   },
 });
