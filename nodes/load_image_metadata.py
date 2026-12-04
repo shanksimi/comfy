@@ -795,7 +795,10 @@ app.registerExtension({
               openMaskEditor(f);
               return;
             }
-            const dialog = el("dialog", { maxWidth: "95vw", background: "var(--comfy-menu-bg, #202020)" });
+            const dialog = el("dialog", {
+              position: "fixed", inset: "0", margin: "auto", width: "fit-content", height: "fit-content",
+              maxWidth: "95vw", maxHeight: "95vh", background: "var(--comfy-menu-bg, #202020)",
+            });
             const playVideo = isVideo && !/\.(gif|webp)$/i.test(f.name);
             const full = el(playVideo ? "video" : "img", {
               display: "block", maxWidth: "85vw", maxHeight: "75vh", objectFit: "contain",
@@ -837,8 +840,9 @@ app.registerExtension({
                 info.onclick = event => {
                   event.stopPropagation();
                   const dialog = el("dialog", {
-                    width: "min(680px, 85vw)", color: "var(--input-text, #ddd)",
-                    background: "var(--comfy-menu-bg, #202020)",
+                    position: "fixed", inset: "0", margin: "auto",
+                    width: "min(680px, 85vw)", height: "fit-content", maxHeight: "95vh",
+                    color: "var(--input-text, #ddd)", background: "var(--comfy-menu-bg, #202020)",
                   });
                   const closeInfo = mkBtn("Đóng");
                   closeInfo.onclick = () => dialog.close();

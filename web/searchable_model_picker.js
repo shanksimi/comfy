@@ -1,6 +1,6 @@
 export function openModelPicker({ title, choices, current, onSelect }) {
   const dialog = document.createElement("dialog");
-  dialog.style.cssText = "width:min(570px,90vw);box-sizing:border-box;padding:16px;max-height:85vh;border:1px solid var(--border-color,#555);border-radius:10px;color:var(--input-text,#eee);background:var(--comfy-menu-bg,#222)";
+  dialog.style.cssText = "position:fixed;inset:0;margin:auto;height:fit-content;width:min(570px,90vw);box-sizing:border-box;padding:16px;max-height:85vh;border:1px solid var(--border-color,#555);border-radius:10px;color:var(--input-text,#eee);background:var(--comfy-menu-bg,#222)";
   const heading = document.createElement("h3");
   heading.textContent = title;
   heading.style.margin = "0 0 12px";

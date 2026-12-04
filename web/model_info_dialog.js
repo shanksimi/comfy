@@ -1,7 +1,7 @@
 import { api } from "../../scripts/api.js";
 
 const styles = `
-.shank-model-info { width:min(760px,90vw); max-height:88vh; box-sizing:border-box; padding:0; border:1px solid var(--border-color,#494949); border-radius:14px; background:var(--comfy-menu-bg,#202020); color:var(--input-text,#eee); }
+.shank-model-info { position:fixed; inset:0; margin:auto; height:fit-content; width:min(760px,90vw); max-height:88vh; box-sizing:border-box; padding:0; border:1px solid var(--border-color,#494949); border-radius:14px; background:var(--comfy-menu-bg,#202020); color:var(--input-text,#eee); }
 .shank-model-info::backdrop { background:#0009; }
 .shank-model-info header { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; padding:16px 20px; border-bottom:1px solid var(--border-color,#494949); }
 .shank-model-info h3, .shank-model-info h4, .shank-model-info dl { margin:0; }
