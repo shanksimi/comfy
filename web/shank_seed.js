@@ -9,8 +9,8 @@ const SPECIAL_SEEDS = [SPECIAL_SEED_RANDOM, SPECIAL_SEED_INCREMENT, SPECIAL_SEED
 const RANDOM_MIN = 0;
 const RANDOM_MAX = 1125899906842624;
 
-const lastSeedByNode = new Map();
-const nodeState = new Map();
+const lastSeedByNode = new WeakMap();
+const trackedNodes = new Set();
 
 function generateRandomSeed(seedWidget) {
   const step = Number(seedWidget?.options?.step) || 1;
@@ -25,7 +25,7 @@ function getSeedWidget(node) {
 }
 
 function addLastSeedValue(node) {
-  const state = nodeState.get(node.id);
+  const state = node.__shankSeedState;
   if (!state || state.lastSeedValue) return;
   try {
     const widget = ComfyWidgets["STRING"](node, "last_seed", ["STRING", { multiline: true }], app).widget;
@@ -40,7 +40,7 @@ function addLastSeedValue(node) {
 }
 
 function removeLastSeedValue(node) {
-  const state = nodeState.get(node.id);
+  const state = node.__shankSeedState;
   if (!state || !state.lastSeedValue) return;
   try {
     const widget = state.lastSeedValue;
@@ -74,6 +74,8 @@ function patchNodeType(nodeType) {
       "",
       () => {
         seedWidget.value = SPECIAL_SEED_RANDOM;
+        seedWidget.callback?.(seedWidget.value);
+        this.setDirtyCanvas?.(true, true);
       },
       { serialize: false },
     );
@@ -84,6 +86,8 @@ function patchNodeType(nodeType) {
       "",
       () => {
         seedWidget.value = generateRandomSeed(seedWidget);
+        seedWidget.callback?.(seedWidget.value);
+        this.setDirtyCanvas?.(true, true);
       },
       { serialize: false },
     );
@@ -93,22 +97,28 @@ function patchNodeType(nodeType) {
       "♻️ Use Last Queued Seed",
       "",
       () => {
-        const last = lastSeedByNode.get(this.id);
-        if (last != null) seedWidget.value = last;
+        const last = lastSeedByNode.get(this);
+        if (last != null) {
+          seedWidget.value = last;
+          seedWidget.callback?.(last);
+        }
         lastButton.disabled = true;
         lastButton.label = "♻️ Use Last Queued Seed";
+        this.setDirtyCanvas?.(true, true);
       },
       { serialize: false },
     );
     lastButton.disabled = true;
     lastButton.label = "♻️ Use Last Queued Seed";
 
-    nodeState.set(this.id, {
+    const state = {
+      node: this,
       seedWidget,
       lastButton,
-      seedWidgetIndex: this.widgets.indexOf(seedWidget),
       lastSeedValue: null,
-    });
+    };
+    this.__shankSeedState = state;
+    trackedNodes.add(state);
 
     if (this.properties?.["showLastSeed"]) addLastSeedValue(this);
     return result;
@@ -131,8 +141,11 @@ function patchNodeType(nodeType) {
   const origOnRemoved = nodeType.prototype.onRemoved;
   nodeType.prototype.onRemoved = function () {
     const result = origOnRemoved ? origOnRemoved.apply(this, arguments) : undefined;
-    nodeState.delete(this.id);
-    lastSeedByNode.delete(this.id);
+    if (this.__shankSeedState) {
+      trackedNodes.delete(this.__shankSeedState);
+      this.__shankSeedState = null;
+    }
+    lastSeedByNode.delete(this);
     return result;
   };
 }
@@ -141,8 +154,10 @@ function handleQueueBefore(event) {
   const { workflow, output } = event.detail || {};
   if (!output) return;
 
-  for (const [nodeId, state] of nodeState.entries()) {
-    const fullId = String(nodeId);
+  for (const state of trackedNodes) {
+    const node = state.node;
+    if (!node || node.id == null) continue;
+    const fullId = String(node.id);
     const outputInputs = output[fullId]?.inputs;
     if (!outputInputs || outputInputs["seed"] === undefined) continue;
 
@@ -150,7 +165,7 @@ function handleQueueBefore(event) {
     let seedToUse = inputSeed;
 
     if (SPECIAL_SEEDS.includes(inputSeed)) {
-      const last = lastSeedByNode.get(nodeId);
+      const last = lastSeedByNode.get(node);
       if (typeof last === "number" && !SPECIAL_SEEDS.includes(last)) {
         if (inputSeed === SPECIAL_SEED_INCREMENT) seedToUse = last + 1;
         else if (inputSeed === SPECIAL_SEED_DECREMENT) seedToUse = last - 1;
@@ -164,21 +179,23 @@ function handleQueueBefore(event) {
 
     const workflowNode = (workflow?.nodes || []).find((n) => String(n.id) === fullId);
     if (workflowNode && Array.isArray(workflowNode.widgets_values)) {
-      const idx = state.seedWidgetIndex;
-      if (idx != null && idx >= 0 && idx < workflowNode.widgets_values.length) {
+      const idx = node.widgets?.indexOf(state.seedWidget) ?? -1;
+      if (idx >= 0 && idx < workflowNode.widgets_values.length) {
         workflowNode.widgets_values[idx] = seedToUse;
       }
     }
 
-    lastSeedByNode.set(nodeId, seedToUse);
+    lastSeedByNode.set(node, seedToUse);
 
     if (state.lastButton) {
-      state.lastButton.label = `♻️ ${seedToUse}`;
-      state.lastButton.disabled = false;
+      const changed = seedToUse !== state.seedWidget.value;
+      state.lastButton.label = changed ? `♻️ ${seedToUse}` : "♻️ Use Last Queued Seed";
+      state.lastButton.disabled = !changed;
     }
     if (state.lastSeedValue) {
       state.lastSeedValue.value = `Last Seed: ${seedToUse}`;
     }
+    node.setDirtyCanvas?.(true, true);
   }
 }
 
