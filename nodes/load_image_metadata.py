@@ -421,6 +421,146 @@ function el(tag, style, text) {
   return e;
 }
 
+const dialogCardStyle = {
+  padding: "12px 14px", border: "1px solid var(--border-color, #444)", borderRadius: "8px",
+  background: "rgba(255,255,255,0.03)", display: "flex", flexDirection: "column", gap: "8px",
+};
+const dialogLabelStyle = {
+  fontSize: "11px", fontWeight: "600", letterSpacing: "0.06em", textTransform: "uppercase",
+  color: "var(--descrip-text, #bbb)",
+};
+
+function metadataCard(label, content) {
+  const card = el("section", dialogCardStyle);
+  if (label) card.append(el("div", dialogLabelStyle, label));
+  if (typeof content === "string") {
+    card.append(el("div", {
+      whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: "1.5",
+    }, content));
+  } else {
+    card.append(content);
+  }
+  return card;
+}
+
+function splitParameterLine(line) {
+  const parts = [];
+  let start = 0;
+  let quote = null;
+  let depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "[" || ch === "{" || ch === "(") depth++;
+    else if (ch === "]" || ch === "}" || ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      const rest = line.slice(i + 1).trimStart();
+      if (/^[A-Za-z][\w .()/'-]{0,47}:\s/.test(rest)) {
+        parts.push(line.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+  }
+  parts.push(line.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+function parameterRows(text) {
+  const rows = el("div", {
+    display: "grid", gridTemplateColumns: "minmax(110px, max-content) 1fr",
+    gap: "6px 14px", alignItems: "start",
+  });
+  for (const line of text.split("\n")) {
+    for (const part of splitParameterLine(line)) {
+      if (!part.trim()) continue;
+      const match = part.match(/^([A-Za-z][\w .()/'-]{0,47}):\s*([\s\S]*)$/);
+      if (!match) {
+        rows.append(el("div", {
+          gridColumn: "1 / -1", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: "1.5",
+        }, part.trim()));
+        continue;
+      }
+      rows.append(el("div", {
+        color: "var(--descrip-text, #bbb)", fontSize: "12px", fontWeight: "600", paddingTop: "1px",
+      }, match[1]));
+      rows.append(el("div", {
+        whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: "1.5",
+      }, match[2]));
+    }
+  }
+  return rows;
+}
+
+function formatMetadata(text) {
+  const source = String(text || "").replace(/\r\n?/g, "\n").trim();
+  const root = el("div", {
+    display: "flex", flexDirection: "column", gap: "10px", minWidth: "0",
+  });
+  if (!source) return root;
+
+  const prompt = [];
+  const negative = [];
+  const params = [];
+  let mode = "prompt";
+  for (const line of source.split("\n")) {
+    if (/^Negative prompt:\s*/i.test(line)) {
+      mode = "negative";
+      negative.push(line.replace(/^Negative prompt:\s*/i, ""));
+    } else if (/^(Steps|Sampler|Schedule type|CFG scale|Seed):\s/i.test(line)) {
+      mode = "params";
+      params.push(line);
+    } else if (mode === "params") {
+      params.push(line);
+    } else if (mode === "negative") {
+      negative.push(line);
+    } else {
+      prompt.push(line);
+    }
+  }
+
+  const promptText = prompt.join("\n").trim();
+  const negativeText = negative.join("\n").trim();
+  const paramsText = params.join("\n").trim();
+  if (promptText) root.append(metadataCard("Prompt", promptText));
+  if (negativeText) root.append(metadataCard("Negative prompt", negativeText));
+  if (paramsText) root.append(metadataCard("Thông số", parameterRows(paramsText)));
+  if (!root.childElementCount) root.append(metadataCard(null, source));
+  return root;
+}
+
+function styleActionDialog(dialog, width) {
+  Object.assign(dialog.style, {
+    position: "fixed", inset: "0", margin: "auto", width,
+    height: "fit-content", maxHeight: "90vh", boxSizing: "border-box", padding: "0",
+    color: "var(--input-text, #eee)", background: "var(--comfy-menu-bg, #202020)",
+    border: "1px solid var(--border-color, #494949)", borderRadius: "14px",
+    overflow: "hidden",
+  });
+  return dialog;
+}
+
+function dialogHeader(title, subtitle, closeButton) {
+  const heading = el("h3", { margin: "0", fontSize: "16px" }, title);
+  const text = el("div", { minWidth: "0" }, "");
+  text.append(heading);
+  if (subtitle) {
+    text.append(el("small", {
+      display: "block", marginTop: "4px", opacity: ".72", overflowWrap: "anywhere",
+    }, subtitle));
+  }
+  const header = el("div", {
+    display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "14px",
+    padding: "16px 20px", borderBottom: "1px solid var(--border-color, #494949)",
+  });
+  header.append(text, closeButton);
+  return header;
+}
+
 let lastTab = "input_folder";
 
 app.registerExtension({
@@ -795,13 +935,12 @@ app.registerExtension({
               openMaskEditor(f);
               return;
             }
-            const dialog = el("dialog", {
-              position: "fixed", inset: "0", margin: "auto", width: "fit-content", height: "fit-content",
-              maxWidth: "95vw", maxHeight: "95vh", background: "var(--comfy-menu-bg, #202020)",
-            });
+            const dialog = styleActionDialog(el("dialog"), "fit-content");
+            dialog.style.maxWidth = "min(1100px, 95vw)";
             const playVideo = isVideo && !/\.(gif|webp)$/i.test(f.name);
             const full = el(playVideo ? "video" : "img", {
               display: "block", maxWidth: "85vw", maxHeight: "75vh", objectFit: "contain",
+              borderRadius: "8px",
             });
             if (playVideo) {
               full.controls = true;
@@ -815,10 +954,20 @@ app.registerExtension({
             const query = new URLSearchParams({ entry: f.value, source, kind, drive_folder: driveFolder });
             full.src = api.apiURL("/load_image_metadata/full?" + query);
             query.set("download", "1");
-            const download = el("a", { ...baseBtn, display: "inline-block", marginRight: "6px" }, "Tải " + mediaLabel + " gốc");
+            const download = el("a", { ...baseBtn, display: "inline-block" }, "Tải " + mediaLabel + " gốc");
             download.href = api.apiURL("/load_image_metadata/full?" + query);
             download.download = f.name;
-            dialog.append(full, download, closeImage);
+            const media = el("div", {
+              display: "flex", justifyContent: "center", padding: "14px 16px", background: "#111",
+              minWidth: "0",
+            });
+            media.append(full);
+            const footer = el("div", {
+              display: "flex", justifyContent: "flex-end", gap: "8px", padding: "12px 16px",
+              borderTop: "1px solid var(--border-color, #494949)",
+            });
+            footer.append(download);
+            dialog.append(dialogHeader(isVideo ? "Xem video" : "Xem ảnh", f.name, closeImage), media, footer);
             overlay.append(dialog);
             dialog.showModal();
           };
@@ -839,17 +988,15 @@ app.registerExtension({
                 info.title = "Xem thông số Civitai / A1111";
                 info.onclick = event => {
                   event.stopPropagation();
-                  const dialog = el("dialog", {
-                    position: "fixed", inset: "0", margin: "auto",
-                    width: "min(680px, 85vw)", height: "fit-content", maxHeight: "95vh",
-                    color: "var(--input-text, #ddd)", background: "var(--comfy-menu-bg, #202020)",
-                  });
+                  const dialog = styleActionDialog(el("dialog"), "min(680px, 90vw)");
                   const closeInfo = mkBtn("Đóng");
                   closeInfo.onclick = () => dialog.close();
                   dialog.addEventListener("close", () => dialog.remove(), { once: true });
-                  dialog.append(el("h3", null, f.name), el("pre", {
-                    whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "60vh", overflow: "auto",
-                  }, metadata.parameters), closeInfo);
+                  const infoBody = el("div", {
+                    padding: "18px 20px", overflow: "auto", maxHeight: "68vh", minWidth: "0",
+                  });
+                  infoBody.append(formatMetadata(metadata.parameters));
+                  dialog.append(dialogHeader("Thông số ảnh", f.name, closeInfo), infoBody);
                   overlay.append(dialog);
                   dialog.showModal();
                 };

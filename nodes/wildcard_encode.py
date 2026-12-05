@@ -23,76 +23,34 @@ _WILDCARD_CACHE_LOCK = threading.Lock()
 _WILDCARD_CACHE = {"signature": None, "entries": None}
 
 
-_ANIMA_BREAK = "shanksimi.anima_break"
-
-
-def _prepare_anima_break(model, encoded):
+def _prepare_anima_break(encoded):
     import torch
-    from comfy.patcher_extension import WrappersMP
 
+    # Anima's LLM adapter runs on the T5 ids and the Qwen hidden states together.
+    # Per-segment adaptation needs the diffusion weights at sampling time (a
+    # fragile wrapper); instead concatenate both streams and let the model's
+    # normal forward pass run the adapter once, exactly like a single prompt.
     conditioning = []
     for group in zip(*encoded, strict=True):
-        embeddings = [embedding for embedding, _ in group]
         options = group[0][1].copy()
-        options.pop("t5xxl_ids")
-        options.pop("t5xxl_weights", None)
         options.pop("attention_mask", None)
-        options[_ANIMA_BREAK] = tuple(
-            (embedding.shape[1], metadata["t5xxl_ids"], metadata.get("t5xxl_weights"))
-            for embedding, metadata in group
+        options["t5xxl_ids"] = torch.cat(
+            [metadata["t5xxl_ids"].flatten() for _, metadata in group]
         )
-        conditioning.append([torch.cat(embeddings, dim=1), options])
-
-    # The adapter belongs to the diffusion model and needs its loaded weights.
-    wrapper_type = WrappersMP.PREPARE_SAMPLING
-    if not model.get_wrappers(wrapper_type, _ANIMA_BREAK):
-        model = model.clone()
-        model.add_wrapper_with_key(wrapper_type, _ANIMA_BREAK, _adapt_anima_break)
-    return model, conditioning
-
-
-def _adapt_anima_break(executor, model, noise_shape, conds, *args, **kwargs):
-    import torch
-    from comfy import model_management
-
-    inner_model, loaded_conds, loaded_models = executor(model, noise_shape, conds, *args, **kwargs)
-    types = {}
-    device = model.load_device
-    with torch.inference_mode(), model_management.cuda_device_context(device):
-        for kind, entries in loaded_conds.items():
-            types[kind] = [
-                _adapt_anima_entry(entry, inner_model, device) if _ANIMA_BREAK in entry else entry
-                for entry in entries
-            ]
-    return inner_model, types, loaded_models
-
-
-def _adapt_anima_entry(entry, model, device):
-    import torch
-
-    updated = entry.copy()
-    sections = updated.pop(_ANIMA_BREAK)
-    dtype = model.get_dtype_inference()
-    lengths = [length for length, _, _ in sections]
-    embeddings = updated["cross_attn"].to(device=device, dtype=dtype).split(lengths, dim=1)
-    adapted = []
-    for embedding, (_, ids, weights) in zip(embeddings, sections, strict=True):
-        ids = ids.to(device=device).unsqueeze(0)
-        if weights is not None:
-            weights = weights.to(embedding).reshape(1, -1, 1)
-        context = model.diffusion_model.preprocess_text_embeds(embedding, ids, t5xxl_weights=weights)
-        # ComfyUI pads each adapter output to 512. Pad only once after joining.
-        adapted.append(context[:, :ids.shape[1]])
-    context = torch.cat(adapted, dim=1)
-    updated["cross_attn"] = torch.nn.functional.pad(context, (0, 0, 0, max(0, 512 - context.shape[1])))
-    return updated
+        options["t5xxl_weights"] = torch.cat([
+            metadata["t5xxl_weights"].flatten() if metadata.get("t5xxl_weights") is not None
+            else torch.ones_like(metadata["t5xxl_ids"].flatten(), dtype=torch.float32)
+            for _, metadata in group
+        ])
+        conditioning.append([torch.cat([embedding for embedding, _ in group], dim=1), options])
+    return conditioning
 
 
 class ShankWildcardEncode:
     DESCRIPTION = (
         "Mở rộng wildcard trong prompt, áp dụng LoRA được chỉ định và mã hóa "
         "prompt thành conditioning. BREAK tách các đoạn để mã hóa riêng. "
-        "Với Anima, nối đầu ra sau khi xử lý Qwen và T5 của từng đoạn."
+        "Với Anima, gộp token Qwen/T5 của các đoạn rồi để model xử lý adapter."
     )
 
     @classmethod
@@ -121,7 +79,7 @@ class ShankWildcardEncode:
     RETURN_TYPES = ("MODEL", "CLIP", "CONDITIONING", "STRING")
     RETURN_NAMES = ("model", "clip", "conditioning", "populated_text")
     OUTPUT_TOOLTIPS = (
-        "Model sau khi áp dụng LoRA. Nối đầu ra này vào sampler khi dùng BREAK với Anima.",
+        "Model sau khi áp dụng LoRA.",
         "CLIP sau khi áp dụng LoRA từ prompt, nếu có.",
         "Conditioning đã mã hóa để nối vào sampler.",
         "Prompt đã mở rộng wildcard, gồm cả các thẻ LoRA đã chọn.",
@@ -211,7 +169,7 @@ class ShankWildcardEncode:
 
         if conditioning and "t5xxl_ids" in conditioning[0][1]:
             encoded = [conditioning, *(encoder.encode(clip, part)[0] for part in parts[1:])]
-            return _prepare_anima_break(model, encoded)
+            return model, _prepare_anima_break(encoded)
 
         for part in parts[1:]:
             current = encoder.encode(clip, part)[0]
