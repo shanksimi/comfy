@@ -1,6 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { showModelInfo } from "./model_info_dialog.js";
+import { prefetchModelInfo, showModelInfo } from "./model_info_dialog.js";
 import { openModelPicker } from "./searchable_model_picker.js";
 
 app.registerExtension({
@@ -30,6 +30,10 @@ app.registerExtension({
     let choices = [];
     let rows = [];
     let infoDialog;
+    const openInfo = name => {
+      if (infoDialog?.open) return;
+      void showModelInfo(name, "lora-info", dialog => { infoDialog = dialog; });
+    };
 
     function update() {
       config.value = JSON.stringify(rows);
@@ -57,12 +61,21 @@ app.registerExtension({
           title: isEmpty ? "Thêm LoRA" : "Đổi LoRA",
           choices,
           current: row.name,
-          onSelect(name) {
-            if (isEmpty) rows.push({ ...row, name });
-            else row.name = name;
+          multiSelect: isEmpty,
+          onSelect(selected) {
+            if (isEmpty) {
+              for (const name of selected) {
+                rows.push({ ...row, name });
+                prefetchModelInfo(name, "lora-info");
+              }
+            } else {
+              row.name = selected;
+              prefetchModelInfo(selected, "lora-info");
+            }
             update();
             render();
           },
+          onInfo: openInfo,
         });
         if (isEmpty) {
           line.append(select);
@@ -111,11 +124,7 @@ app.registerExtension({
         info.title = "Thông tin LoRA trên Civitai";
         info.setAttribute("aria-label", info.title);
         info.style.cssText = chromelessButton;
-        info.onclick = () => {
-          if (!infoDialog?.open) {
-            void showModelInfo(row.name, "lora-info", dialog => { infoDialog = dialog; });
-          }
-        };
+        info.onclick = () => openInfo(row.name);
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "×";

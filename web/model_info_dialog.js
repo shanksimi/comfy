@@ -118,6 +118,21 @@ function renderPreview(sources, name) {
 }
 
 const categories = { "lora-info": "loras", "checkpoint-info": "checkpoints", "unet-info": "diffusion_models" };
+const prefetched = new Set();
+
+export function prefetchModelInfo(name, route) {
+  if (!name || !categories[route]) return;
+  const key = `${route}:${name}`;
+  if (prefetched.has(key)) return;
+  prefetched.add(key);
+  const query = new URLSearchParams({ name });
+  api.fetchApi(`/shanksimi/${route}?${query}`, { cache: "no-store" })
+    .then(response => {
+      if (!response.ok) prefetched.delete(key);
+      void response.text().catch(() => {});
+    })
+    .catch(() => prefetched.delete(key));
+}
 
 function readText(value) {
   if (typeof value !== "string" || !value.trim()) return "";

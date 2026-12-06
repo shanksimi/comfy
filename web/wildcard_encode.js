@@ -64,6 +64,41 @@ app.registerExtension({
       configure?.apply(this, args);
       sync();
     };
+    const copyLabel = "Sao chép prompt";
+    let copy = null;
+    const copyPopulated = async () => {
+      const text = String(populated?.value ?? "");
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+        document.body.append(area);
+        area.select();
+        area.setSelectionRange(0, area.value.length);
+        document.execCommand("copy");
+        area.remove();
+      }
+      clearTimeout(copy._reset);
+      copy.name = "Đã sao chép";
+      node.setDirtyCanvas(true, true);
+      copy._reset = setTimeout(() => {
+        copy.name = copyLabel;
+        node.setDirtyCanvas(true, true);
+      }, 1200);
+    };
+    copy = node.addWidget("button", copyLabel, null, copyPopulated, { serialize: false });
+    copy.serialize = false;
+    if (populated && copy) {
+      const index = node.widgets.indexOf(copy);
+      if (index >= 0) node.widgets.splice(index, 1);
+      const target = node.widgets.indexOf(populated);
+      node.widgets.splice(target >= 0 ? target + 1 : node.widgets.length, 0, copy);
+      const [width, height] = node.computeSize();
+      node.setSize([Math.max(node.size?.[0] ?? width, width), height]);
+    }
     sync();
   },
 });

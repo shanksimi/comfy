@@ -52,7 +52,7 @@ function buttonStyle() {
   return "border:1px solid var(--border-color,#555);border-radius:6px;padding:4px 9px;cursor:pointer;color:inherit;background:var(--comfy-input-bg,#333);font:12px sans-serif";
 }
 
-export function openModelPicker({ title, choices, current, onSelect }) {
+export function openModelPicker({ title, choices, current, multiSelect = false, onSelect, onInfo }) {
   const dialog = document.createElement("dialog");
   dialog.style.cssText = "position:fixed;inset:0;margin:auto;height:fit-content;width:min(620px,92vw);box-sizing:border-box;padding:16px;max-height:88vh;border:1px solid var(--border-color,#555);border-radius:12px;color:var(--input-text,#eee);background:var(--comfy-menu-bg,#222)";
   const heading = document.createElement("h3");
@@ -99,6 +99,7 @@ export function openModelPicker({ title, choices, current, onSelect }) {
   const files = [...new Set([...choices, current].filter(name => typeof name === "string" && name))];
   const root = buildTree(files);
   const expanded = new Set();
+  const selectedSet = new Set();
   let selected = files.includes(current) ? current : null;
   let fileRows = new Map();
   let visibleFiles = [];
@@ -122,14 +123,31 @@ export function openModelPicker({ title, choices, current, onSelect }) {
     render();
   }
 
+  function refreshChoose() {
+    choose.disabled = multiSelect ? selectedSet.size === 0 : !selected;
+    if (multiSelect) {
+      choose.textContent = selectedSet.size ? `Thêm ${selectedSet.size} LoRA` : "Thêm LoRA";
+    }
+  }
+
   function paintSelection(scroll) {
-    for (const [value, row] of fileRows) {
-      const active = value === selected;
+    for (const [value, { row }] of fileRows) {
+      const active = multiSelect ? selectedSet.has(value) : value === selected;
+      const cursor = multiSelect && value === selected;
       row.setAttribute("aria-selected", String(active));
       row.style.background = active ? "#2d7ff9" : "transparent";
       row.style.color = active ? "#fff" : "inherit";
+      row.style.outline = cursor ? "1px solid #76a9ff" : "none";
+      row.style.outlineOffset = "-1px";
+      if (row._check) row._check.style.opacity = active ? "1" : "0";
     }
-    if (scroll) fileRows.get(selected)?.scrollIntoView({ block: "nearest" });
+    if (scroll) fileRows.get(selected)?.row?.scrollIntoView({ block: "nearest" });
+  }
+
+  function toggleFile(value) {
+    if (selectedSet.has(value)) selectedSet.delete(value);
+    else selectedSet.add(value);
+    refreshChoose();
   }
 
   function fileRow(value, depth, showPath) {
@@ -138,6 +156,13 @@ export function openModelPicker({ title, choices, current, onSelect }) {
     row.tabIndex = -1;
     row.title = normalize(value);
     row.style.cssText = `display:flex;align-items:center;gap:6px;padding:6px 8px 6px ${8 + depth * 14}px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden`;
+    if (multiSelect) {
+      const check = document.createElement("span");
+      check.textContent = "✓";
+      check.style.cssText = "flex:0 0 14px;text-align:center;color:#fff;opacity:0";
+      row.append(check);
+      row._check = check;
+    }
     if (showPath) {
       const directory = dirName(value);
       if (directory) {
@@ -151,15 +176,32 @@ export function openModelPicker({ title, choices, current, onSelect }) {
     label.textContent = baseName(value);
     label.style.cssText = "flex:0 0 auto";
     row.append(label);
+    if (onInfo) {
+      const info = document.createElement("button");
+      info.type = "button";
+      info.textContent = "ⓘ";
+      info.title = "Xem thông tin LoRA";
+      info.setAttribute("aria-label", info.title);
+      info.style.cssText = "flex:0 0 auto;margin-left:auto;border:0;background:transparent;color:inherit;cursor:pointer;padding:0 2px;font:inherit";
+      info.onclick = event => {
+        event.stopPropagation();
+        onInfo(value);
+      };
+      info.ondblclick = event => event.stopPropagation();
+      row.append(info);
+    }
     row.onclick = () => {
       selected = value;
+      if (multiSelect) toggleFile(value);
       paintSelection(false);
     };
-    row.ondblclick = () => {
-      selected = value;
-      select();
-    };
-    fileRows.set(value, row);
+    if (!multiSelect) {
+      row.ondblclick = () => {
+        selected = value;
+        select();
+      };
+    }
+    fileRows.set(value, { row });
     visibleFiles.push(value);
     return row;
   }
@@ -228,11 +270,22 @@ export function openModelPicker({ title, choices, current, onSelect }) {
       status.textContent = `${files.length} model · ${folders} thư mục`;
     }
 
-    choose.disabled = !selected;
+    if (multiSelect) {
+      const picked = `đã chọn ${selectedSet.size}`;
+      status.textContent = status.textContent ? `${status.textContent} · ${picked}` : picked;
+    }
+    refreshChoose();
     paintSelection(false);
   }
 
   function select() {
+    if (multiSelect) {
+      if (!selectedSet.size) return;
+      const values = [...selectedSet];
+      dialog.close();
+      onSelect(values);
+      return;
+    }
     if (!selected) return;
     dialog.close();
     onSelect(selected);
@@ -255,8 +308,15 @@ export function openModelPicker({ title, choices, current, onSelect }) {
       const index = Math.max(0, visibleFiles.indexOf(selected));
       selected = visibleFiles[Math.min(visibleFiles.length - 1, Math.max(0, index + delta))];
       paintSelection(true);
+    } else if (event.key === " " && multiSelect) {
+      event.preventDefault();
+      if (selected) {
+        toggleFile(selected);
+        paintSelection(false);
+      }
     } else if (event.key === "Enter") {
       event.preventDefault();
+      event.stopPropagation();
       select();
     }
   };
