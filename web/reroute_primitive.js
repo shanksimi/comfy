@@ -59,6 +59,7 @@ app.registerExtension({
 			}
 
 			function fitNodeSize(node) {
+				if (node.flags?.collapsed) return;
 				const size = node.computeSize();
 				node.setSize([Math.max(size[0], node.widgets?.length ? 180 : 75), size[1]]);
 				node.setDirtyCanvas(true, true);

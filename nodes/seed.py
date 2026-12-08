@@ -27,16 +27,22 @@ class ShankSeed:
     def get_seed(self, seed, prompt=None, extra_pnginfo=None, unique_id=None):
         if seed not in self.MODES:
             return (seed,)
-        actual = random.randint(0, self.LIMIT)
         inputs = (prompt or {}).get(str(unique_id), {}).get("inputs", {})
+        queued = inputs.get("seed")
+        actual = queued if type(queued) is int and queued not in self.MODES else random.randint(0, self.LIMIT)
         if inputs.get("seed") == seed:
             inputs["seed"] = actual
         workflow = (extra_pnginfo or {}).get("workflow") or {}
         for node in workflow.get("nodes", []):
-            widgets = node.get("widgets_values") or []
-            if str(node.get("id")) == str(unique_id) and widgets and widgets[0] == seed:
+            if str(node.get("id")) != str(unique_id):
+                continue
+            widgets = node.get("widgets_values")
+            if isinstance(widgets, list) and widgets and widgets[0] == seed:
                 widgets[0] = actual
-                break
+            named = node.get("widgets_values_named")
+            if isinstance(named, dict):
+                named["seed"] = actual
+            break
         return (actual,)
 
 

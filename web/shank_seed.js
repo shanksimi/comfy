@@ -156,7 +156,7 @@ function handleQueueBefore(event) {
 
   for (const state of trackedNodes) {
     const node = state.node;
-    if (!node || node.id == null) continue;
+    if (!node || !node.graph || node.id == null) continue;
     const fullId = String(node.id);
     const outputInputs = output[fullId]?.inputs;
     if (!outputInputs || outputInputs["seed"] === undefined) continue;
@@ -178,17 +178,22 @@ function handleQueueBefore(event) {
     outputInputs["seed"] = seedToUse;
 
     const workflowNode = (workflow?.nodes || []).find((n) => String(n.id) === fullId);
-    if (workflowNode && Array.isArray(workflowNode.widgets_values)) {
+    if (workflowNode) {
       const idx = node.widgets?.indexOf(state.seedWidget) ?? -1;
-      if (idx >= 0 && idx < workflowNode.widgets_values.length) {
+      if (Array.isArray(workflowNode.widgets_values)
+        && idx >= 0 && idx < workflowNode.widgets_values.length) {
         workflowNode.widgets_values[idx] = seedToUse;
+      }
+      const named = workflowNode.widgets_values_named;
+      if (named && typeof named === "object" && !Array.isArray(named)) {
+        named.seed = seedToUse;
       }
     }
 
     lastSeedByNode.set(node, seedToUse);
 
     if (state.lastButton) {
-      const changed = seedToUse !== state.seedWidget.value;
+      const changed = seedToUse !== inputSeed;
       state.lastButton.label = changed ? `♻️ ${seedToUse}` : "♻️ Use Last Queued Seed";
       state.lastButton.disabled = !changed;
     }

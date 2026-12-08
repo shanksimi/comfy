@@ -41,6 +41,8 @@ function button(label, title, onClick) {
 
 function addRowsWidget(node, name, [, options]) {
   let rows = [];
+  let dragKey = null;
+  let dropAfter = false;
   const editors = new Map();
 
   function refreshConnections() {
@@ -83,10 +85,119 @@ function addRowsWidget(node, name, [, options]) {
     node.setDirtyCanvas(true, true);
   }
 
+  function findLink(id) {
+    if (id && typeof id === "object") return id;
+    const links = node.graph?.links;
+    if (!links || id == null) return null;
+    if (typeof links.get === "function") return links.get(id) ?? links.get(String(id));
+    return links[id] ?? links[String(id)];
+  }
+
+  function orderInputs() {
+    const order = rows.map(([key]) => key);
+    const byName = new Map(node.inputs.map(input => [input.name, input]));
+    const rowInputs = order.map(key => byName.get(key));
+    if (rowInputs.some(input => !input)) return;
+
+    const next = node.inputs.slice();
+    const slots = [];
+    next.forEach((input, index) => {
+      if (rowName.test(input.name)) slots.push(index);
+    });
+    if (slots.length !== rowInputs.length) return;
+    slots.forEach((slot, index) => { next[slot] = rowInputs[index]; });
+    if (next.every((input, index) => input === node.inputs[index])) return;
+
+    const links = new Map();
+    if (node.graph) node.inputs.forEach((input, index) => {
+      const link = typeof node.getInputLink === "function"
+        ? node.getInputLink(index)
+        : findLink(input.link);
+      if (link) links.set(input, link);
+    });
+
+    if (node.graph && links.size) {
+      const assigned = [];
+      next.forEach((input, slot) => {
+        const link = links.get(input);
+        if (link) assigned.push({ link, slot });
+      });
+
+      // Move each link to a unique temporary slot first. This avoids transient
+      // "occupied target" conflicts when reordering inputs swaps linked slots.
+      const base = 1000000;
+      assigned.forEach(({ link }, index) => {
+        try {
+          link.target_slot = base + index;
+        } catch (error) {
+          console.error("Không thể tạm chuyển liên kết khi sắp xếp dòng", error);
+        }
+      });
+      assigned.forEach(({ link, slot }) => {
+        try {
+          link.target_slot = slot;
+        } catch (error) {
+          console.error("Không thể cập nhật cổng khi sắp xếp dòng", error);
+        }
+      });
+    }
+    node.inputs.splice(0, node.inputs.length, ...next);
+  }
+
+  function endDrag() {
+    for (const { line } of editors.values()) {
+      line.classList.remove("shank-dragging", "shank-drop-before", "shank-drop-after");
+    }
+    dragKey = null;
+    dropAfter = false;
+  }
+
+  function showDropTarget(targetKey, after) {
+    for (const { line } of editors.values()) {
+      line.classList.remove("shank-drop-before", "shank-drop-after");
+    }
+    const entry = editors.get(targetKey);
+    if (entry) entry.line.classList.add(after ? "shank-drop-after" : "shank-drop-before");
+  }
+
+  function reorderRows(from, to, after) {
+    const next = rows.map(([key]) => key);
+    const fromIndex = next.indexOf(from);
+    const toIndex = next.indexOf(to);
+    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+    next.splice(fromIndex, 1);
+    const targetIndex = next.indexOf(to);
+    next.splice(after ? targetIndex + 1 : targetIndex, 0, from);
+    if (next.every((key, index) => key === rows[index][0])) return;
+    editRows(() => {
+      const byKey = new Map(rows.map(row => [row[0], row]));
+      rows = next.map(key => byKey.get(key));
+    });
+  }
+
   function createEditor(key) {
     const line = document.createElement("div");
     line.className = "shank-concatenate-row";
-    line.style.cssText = `display:grid;grid-template-columns:18px minmax(0,1fr) 26px;gap:4px;height:${rowHeight}px;padding:0 5px 0 20px;box-sizing:border-box;pointer-events:none;color:var(--input-text,#ddd);font:12px sans-serif`;
+    line.style.cssText = `display:grid;grid-template-columns:16px 18px minmax(0,1fr) 26px;gap:4px;height:${rowHeight}px;padding:0 5px 0 20px;box-sizing:border-box;pointer-events:none;color:var(--input-text,#ddd);font:12px sans-serif`;
+    const handle = document.createElement("span");
+    handle.className = "shank-concatenate-handle";
+    handle.textContent = "⠿";
+    handle.title = "Kéo để sắp xếp";
+    handle.setAttribute("aria-label", "Kéo để sắp xếp dòng");
+    handle.draggable = true;
+    handle.style.cssText = "align-self:center;justify-self:center;color:var(--descrip-text,#888);cursor:grab;user-select:none;font-size:12px;line-height:16px";
+    handle.ondragstart = event => {
+      dragKey = key;
+      dropAfter = false;
+      line.classList.add("shank-dragging");
+      if (!event.dataTransfer) return;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", key);
+      try {
+        event.dataTransfer.setDragImage(line, 12, 12);
+      } catch {}
+    };
+    handle.ondragend = endDrag;
     const editor = document.createElement("textarea");
     editor.rows = 1;
     editor.wrap = "off";
@@ -107,7 +218,27 @@ function addRowsWidget(node, name, [, options]) {
     const remove = button("×", "Xoá dòng", () => editRows(() => {
       rows = rows.filter(([name]) => name !== key);
     }));
-    line.append(toggle, editor, caption, remove);
+    line.ondragover = event => {
+      if (!dragKey || dragKey === key) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      const rect = line.getBoundingClientRect();
+      dropAfter = event.clientY > rect.top + rect.height / 2;
+      showDropTarget(key, dropAfter);
+    };
+    line.ondragleave = event => {
+      if (!dragKey || line.contains(event.relatedTarget)) return;
+      line.classList.remove("shank-drop-before", "shank-drop-after");
+    };
+    line.ondrop = event => {
+      if (!dragKey || dragKey === key) return;
+      event.preventDefault();
+      const from = dragKey;
+      const after = dropAfter;
+      endDrag();
+      reorderRows(from, key, after);
+    };
+    line.append(handle, toggle, editor, caption, remove);
     const widget = node.addDOMWidget(key, "custom", line, {
       serialize: false,
       margin: 0,
@@ -131,7 +262,7 @@ function addRowsWidget(node, name, [, options]) {
       node.setDirtyCanvas(true, true);
     };
     editor.onchange = () => node.graph?.afterChange?.(node);
-    return { editor, caption, toggle, remove, widget };
+    return { editor, caption, toggle, remove, widget, line };
   }
 
   function syncRows() {
@@ -169,6 +300,7 @@ function addRowsWidget(node, name, [, options]) {
       if (input) Object.assign(input, socket);
       else node.addInput(key, "STRING", socket);
     });
+    orderInputs();
     let nextWidget = addWidget;
     for (let index = rows.length - 1; index >= 0; index--) {
       const widget = editors.get(rows[index][0]).widget;
@@ -239,6 +371,10 @@ app.registerExtension({
     const style = document.createElement("style");
     style.textContent = `
       .shank-concatenate-row > * { pointer-events: auto; }
+      .shank-concatenate-row.shank-dragging { opacity: 0.45; }
+      .shank-concatenate-row.shank-drop-before { box-shadow: inset 0 2px 0 #76a9ff; }
+      .shank-concatenate-row.shank-drop-after { box-shadow: inset 0 -2px 0 #76a9ff; }
+      .shank-concatenate-handle:active { cursor: grabbing; }
       .lg-node-widgets .shank-concatenate-separator,
       .lg-node-widgets .shank-concatenate-row,
       .lg-node-widgets .shank-concatenate-footer { padding: 0; }
