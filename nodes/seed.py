@@ -24,25 +24,51 @@ class ShankSeed:
     def IS_CHANGED(cls, seed, **kwargs):
         return float("nan") if seed in cls.MODES else seed
 
+    @classmethod
+    def _sync_workflow_seed(cls, workflow, unique_id, actual):
+        if not isinstance(workflow, dict) or unique_id is None:
+            return
+        full_id = str(unique_id)
+        leaf_id = full_id.rsplit(":", 1)[-1]
+
+        def update_nodes(nodes, allow_leaf):
+            if not isinstance(nodes, list):
+                return False
+            for node in nodes:
+                if not isinstance(node, dict):
+                    continue
+                node_id = str(node.get("id"))
+                if node_id != full_id and not (allow_leaf and node_id == leaf_id and node.get("type") == "ShankSeed"):
+                    continue
+                widgets = node.get("widgets_values")
+                if isinstance(widgets, list) and widgets and widgets[0] in cls.MODES:
+                    widgets[0] = actual
+                elif isinstance(widgets, dict) and widgets.get("seed") in cls.MODES:
+                    widgets["seed"] = actual
+                named = node.get("widgets_values_named")
+                if isinstance(named, dict) and named.get("seed") in cls.MODES:
+                    named["seed"] = actual
+                return True
+            return False
+
+        if update_nodes(workflow.get("nodes"), False):
+            return
+        subgraphs = (workflow.get("definitions") or {}).get("subgraphs") or []
+        for subgraph in subgraphs:
+            if isinstance(subgraph, dict) and update_nodes(subgraph.get("nodes"), True):
+                return
+
     def get_seed(self, seed, prompt=None, extra_pnginfo=None, unique_id=None):
-        if seed not in self.MODES:
-            return (seed,)
         inputs = (prompt or {}).get(str(unique_id), {}).get("inputs", {})
-        queued = inputs.get("seed")
-        actual = queued if type(queued) is int and queued not in self.MODES else random.randint(0, self.LIMIT)
-        if inputs.get("seed") == seed:
+        if seed in self.MODES:
+            queued = inputs.get("seed")
+            actual = queued if type(queued) is int and queued not in self.MODES else random.randint(0, self.LIMIT)
+        else:
+            actual = seed
+        if inputs.get("seed") in self.MODES:
             inputs["seed"] = actual
-        workflow = (extra_pnginfo or {}).get("workflow") or {}
-        for node in workflow.get("nodes", []):
-            if str(node.get("id")) != str(unique_id):
-                continue
-            widgets = node.get("widgets_values")
-            if isinstance(widgets, list) and widgets and widgets[0] == seed:
-                widgets[0] = actual
-            named = node.get("widgets_values_named")
-            if isinstance(named, dict):
-                named["seed"] = actual
-            break
+        workflow = (extra_pnginfo or {}).get("workflow")
+        self._sync_workflow_seed(workflow, unique_id, actual)
         return (actual,)
 
 

@@ -150,6 +150,20 @@ function patchNodeType(nodeType) {
   };
 }
 
+function findWorkflowNode(workflow, fullId, leafId) {
+  const rootMatch = (workflow?.nodes || []).find((n) => String(n.id) === fullId);
+  if (rootMatch) return rootMatch;
+  const subgraphs = workflow?.definitions?.subgraphs;
+  if (!Array.isArray(subgraphs)) return null;
+  for (const subgraph of subgraphs) {
+    const match = (subgraph?.nodes || []).find(
+      (n) => n?.type === "ShankSeed" && String(n.id) === leafId,
+    );
+    if (match) return match;
+  }
+  return null;
+}
+
 function handleQueueBefore(event) {
   const { workflow, output } = event.detail || {};
   if (!output) return;
@@ -157,7 +171,13 @@ function handleQueueBefore(event) {
   for (const state of trackedNodes) {
     const node = state.node;
     if (!node || !node.graph || node.id == null) continue;
-    const fullId = String(node.id);
+    const leafId = String(node.id);
+    const fullId = output[leafId]?.inputs?.seed !== undefined
+      ? leafId
+      : Object.keys(output).find(
+        (key) => key.endsWith(`:${leafId}`) && output[key]?.class_type === "ShankSeed" && output[key]?.inputs?.seed !== undefined,
+      );
+    if (!fullId) continue;
     const outputInputs = output[fullId]?.inputs;
     if (!outputInputs || outputInputs["seed"] === undefined) continue;
 
@@ -177,12 +197,14 @@ function handleQueueBefore(event) {
 
     outputInputs["seed"] = seedToUse;
 
-    const workflowNode = (workflow?.nodes || []).find((n) => String(n.id) === fullId);
+    const workflowNode = findWorkflowNode(workflow, fullId, leafId);
     if (workflowNode) {
       const idx = node.widgets?.indexOf(state.seedWidget) ?? -1;
       if (Array.isArray(workflowNode.widgets_values)
         && idx >= 0 && idx < workflowNode.widgets_values.length) {
         workflowNode.widgets_values[idx] = seedToUse;
+      } else if (workflowNode.widgets_values && typeof workflowNode.widgets_values === "object") {
+        workflowNode.widgets_values.seed = seedToUse;
       }
       const named = workflowNode.widgets_values_named;
       if (named && typeof named === "object" && !Array.isArray(named)) {

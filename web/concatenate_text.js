@@ -123,8 +123,6 @@ function addRowsWidget(node, name, [, options]) {
         if (link) assigned.push({ link, slot });
       });
 
-      // Move each link to a unique temporary slot first. This avoids transient
-      // "occupied target" conflicts when reordering inputs swaps linked slots.
       const base = 1000000;
       assigned.forEach(({ link }, index) => {
         try {
@@ -186,6 +184,7 @@ function addRowsWidget(node, name, [, options]) {
     handle.setAttribute("aria-label", "Kéo để sắp xếp dòng");
     handle.draggable = true;
     handle.style.cssText = "align-self:center;justify-self:center;color:var(--descrip-text,#888);cursor:grab;user-select:none;font-size:12px;line-height:16px";
+    handle.onpointerdown = event => event.stopPropagation();
     handle.ondragstart = event => {
       dragKey = key;
       dropAfter = false;
