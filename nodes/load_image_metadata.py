@@ -1934,4 +1934,4 @@ _register_web_extension()
 _register_routes()
 
 NODE_CLASS_MAPPINGS = {"ShankImageLoad": ShankImageLoad}
-NODE_DISPLAY_NAME_MAPPINGS = {"ShankImageLoad": "Load Image + Metadata"}
+NODE_DISPLAY_NAME_MAPPINGS = {"ShankImageLoad": "Load Image + Metadata (shanksimi)"}

@@ -1,6 +1,6 @@
 {
   "ShankImageLoad": {
-    "display_name": "Load Image + Metadata",
+    "display_name": "Load Image + Metadata (shanksimi)",
     "description": "Load ảnh + đọc metadata (A1111/ComfyUI), chọn nhiều ảnh, vẽ mask. Output: IMAGE, MASK, POSITIVE, NEGATIVE, METADATA, FILENAME, FOLDER.",
     "authors": ["shanksimi"],
     "contact": "",

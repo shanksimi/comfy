@@ -87,7 +87,7 @@ NODE_CLASS_MAPPINGS["ShankSimpleMath"] = ShankSimpleMath
 NODE_DISPLAY_NAME_MAPPINGS["ShankSimpleMath"] = "Simple Math (shanksimi)"
 
 NODE_CLASS_MAPPINGS["ShankMetadata"] = ShankMetadata
-NODE_DISPLAY_NAME_MAPPINGS["ShankMetadata"] = "Metadata"
+NODE_DISPLAY_NAME_MAPPINGS["ShankMetadata"] = "Metadata (shanksimi)"
 
 NODE_CLASS_MAPPINGS["ShankCanvas"] = ShankCanvas
 NODE_DISPLAY_NAME_MAPPINGS["ShankCanvas"] = "Canvas (shanksimi)"
