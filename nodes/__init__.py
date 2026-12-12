@@ -11,6 +11,7 @@ from .reroute_primitive import ShankReroutePrimitive
 from .ultimate_sd_upscale import ShankUltimateSDUpscale
 from .batch_to_image import ShankBatchToImage
 from .face_detailer import ShankFaceDetailer, ShankHanDetailer
+from .segs_ordered_filter import ShankSEGSOrderedFilter
 from .ultralytics_detector import ShankUltralyticsDetectorProvider
 from .sam_loader import ShankSAMLoader
 from .image_saver_simple import ShankMetadata, ShankImageSaverSimple
@@ -54,6 +55,9 @@ NODE_DISPLAY_NAME_MAPPINGS["ShankFaceDetailer"] = "FaceDetailer (shanksimi)"
 
 NODE_CLASS_MAPPINGS["ShankHanDetailer"] = ShankHanDetailer
 NODE_DISPLAY_NAME_MAPPINGS["ShankHanDetailer"] = "HandDetailer (shanksimi)"
+
+NODE_CLASS_MAPPINGS["ShankSEGSOrderedFilter"] = ShankSEGSOrderedFilter
+NODE_DISPLAY_NAME_MAPPINGS["ShankSEGSOrderedFilter"] = "SEGS Ordered Filter (shanksimi)"
 
 NODE_CLASS_MAPPINGS["ShankUltralyticsDetectorProvider"] = ShankUltralyticsDetectorProvider
 NODE_DISPLAY_NAME_MAPPINGS["ShankUltralyticsDetectorProvider"] = "Ultralytics Detector Provider (shanksimi)"
