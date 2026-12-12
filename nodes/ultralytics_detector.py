@@ -46,3 +46,54 @@ class ShankUltralyticsDetectorProvider:
         path = folder_paths.get_full_path_or_raise(f"ultralytics_{kind}", name)
         model = YOLO(path)
         return UltraBBoxDetector(model), UltraSegmDetector(model) if kind == "segm" else NO_SEGM_DETECTOR()
+
+
+class ShankDetectorSEGS:
+    CATEGORY = "image"
+    FUNCTION = "detect"
+    RETURN_TYPES = ("SEGS",)
+    RETURN_NAMES = ("SEGS",)
+    OUTPUT_TOOLTIPS = ("Danh sách vùng phát hiện (SEGS) để nối vào SEGS Ordered Filter hoặc Detailer.",)
+    DESCRIPTION = "Chạy BBOX_DETECTOR hoặc SEGM_DETECTOR trên ảnh đầu vào để tạo SEGS."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "image": ("IMAGE", {"tooltip": "Ảnh đầu vào cần phát hiện vùng."}),
+                "threshold": ("FLOAT", {
+                    "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01,
+                    "tooltip": "Ngưỡng tin cậy tối thiểu để giữ lại vùng phát hiện.",
+                }),
+                "dilation": ("INT", {
+                    "default": 10, "min": -512, "max": 512, "step": 1,
+                    "tooltip": "Mở rộng (hoặc thu hẹp) mask của từng vùng theo pixel.",
+                }),
+                "crop_factor": ("FLOAT", {
+                    "default": 3.0, "min": 1.0, "max": 100.0, "step": 0.1,
+                    "tooltip": "Hệ số mở rộng khung cắt quanh bbox để lấy thêm ngữ cảnh.",
+                }),
+                "drop_size": ("INT", {
+                    "default": 10, "min": 1, "max": 8192, "step": 1,
+                    "tooltip": "Bỏ qua các vùng có chiều rộng hoặc chiều cao nhỏ hơn ngưỡng này (pixel).",
+                }),
+            },
+            "optional": {
+                "bbox_detector": ("BBOX_DETECTOR", {
+                    "tooltip": "Nối BBOX_DETECTOR từ Ultralytics Detector Provider.",
+                }),
+                "segm_detector": ("SEGM_DETECTOR", {
+                    "tooltip": "Nối SEGM_DETECTOR từ Ultralytics Detector Provider (ưu tiên khi là model segm hợp lệ).",
+                }),
+                "detailer_hook": ("DETAILER_HOOK", {"tooltip": "Detailer hook tùy chọn."}),
+            },
+        }
+
+    def detect(self, image, threshold, dilation, crop_factor, drop_size,
+               bbox_detector=None, segm_detector=None, detailer_hook=None):
+        detector = segm_detector if hasattr(segm_detector, "detect") else None
+        if detector is None and hasattr(bbox_detector, "detect"):
+            detector = bbox_detector
+        if detector is None:
+            raise ValueError("Cần nối ít nhất một BBOX_DETECTOR hoặc SEGM_DETECTOR hợp lệ.")
+        return (detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook),)
