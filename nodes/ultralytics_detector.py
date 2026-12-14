@@ -51,10 +51,15 @@ class ShankUltralyticsDetectorProvider:
 class ShankDetectorSEGS:
     CATEGORY = "image"
     FUNCTION = "detect"
-    RETURN_TYPES = ("SEGS",)
-    RETURN_NAMES = ("SEGS",)
-    OUTPUT_TOOLTIPS = ("Danh sách vùng phát hiện (SEGS) để nối vào SEGS Ordered Filter hoặc Detailer.",)
-    DESCRIPTION = "Chạy BBOX_DETECTOR hoặc SEGM_DETECTOR trên ảnh đầu vào để tạo SEGS."
+    RETURN_TYPES = ("SEGS", "IMAGE", "IMAGE")
+    RETURN_NAMES = ("SEGS", "cropped_refined", "cropped_enhanced")
+    OUTPUT_IS_LIST = (False, True, True)
+    OUTPUT_TOOLTIPS = (
+        "Danh sách vùng phát hiện (SEGS) để nối vào SEGS Ordered Filter hoặc Detailer.",
+        "Danh sách ảnh cắt quanh từng vùng phát hiện (giống cropped_refined của Detailer).",
+        "Danh sách ảnh cắt đã áp mask, chỉ giữ phần phát hiện (giống cropped_enhanced của Detailer).",
+    )
+    DESCRIPTION = "Chạy BBOX_DETECTOR hoặc SEGM_DETECTOR trên ảnh đầu vào để tạo SEGS. Kèm ảnh cắt từng vùng để xem trước."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -96,4 +101,46 @@ class ShankDetectorSEGS:
             detector = bbox_detector
         if detector is None:
             raise ValueError("Cần nối ít nhất một BBOX_DETECTOR hoặc SEGM_DETECTOR hợp lệ.")
-        return (detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook),)
+        segs = detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook)
+        cropped_refined, cropped_enhanced = self._build_crop_previews(segs)
+        return (segs, cropped_refined, cropped_enhanced)
+
+    @staticmethod
+    def _build_crop_previews(segs):
+        import numpy as np
+        import torch
+
+        cropped_refined = []
+        cropped_enhanced = []
+        for seg in segs[1]:
+            crop = seg.cropped_image
+            if crop is None:
+                continue
+            if not torch.is_tensor(crop):
+                crop = torch.as_tensor(np.asarray(crop))
+            if crop.dim() == 3:
+                crop = crop.unsqueeze(0)
+            crop = crop.float()
+            cropped_refined.append(crop)
+
+            mask = seg.cropped_mask
+            if mask is None:
+                cropped_enhanced.append(crop)
+                continue
+            if not torch.is_tensor(mask):
+                mask = torch.as_tensor(np.asarray(mask))
+            mask = (mask > 0).to(dtype=crop.dtype)
+            if mask.dim() == 2:
+                mask = mask.unsqueeze(0)
+            mask = mask.unsqueeze(-1)
+            if tuple(mask.shape[1:3]) != tuple(crop.shape[1:3]):
+                mask = torch.nn.functional.interpolate(
+                    mask.permute(0, 3, 1, 2), size=crop.shape[1:3], mode="nearest"
+                ).permute(0, 2, 3, 1)
+            cropped_enhanced.append(crop * mask)
+
+        if not cropped_refined:
+            cropped_refined = [torch.zeros((1, 64, 64, 3), dtype=torch.float32)]
+        if not cropped_enhanced:
+            cropped_enhanced = [torch.zeros((1, 64, 64, 3), dtype=torch.float32)]
+        return cropped_refined, cropped_enhanced
