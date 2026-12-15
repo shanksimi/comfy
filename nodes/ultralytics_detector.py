@@ -59,7 +59,12 @@ class ShankDetectorSEGS:
         "Danh sách ảnh cắt quanh từng vùng phát hiện (giống cropped_refined của Detailer).",
         "Danh sách ảnh cắt đã áp mask, chỉ giữ phần phát hiện (giống cropped_enhanced của Detailer).",
     )
-    DESCRIPTION = "Chạy BBOX_DETECTOR hoặc SEGM_DETECTOR trên ảnh đầu vào để tạo SEGS. Kèm ảnh cắt từng vùng để xem trước."
+    DESCRIPTION = (
+        "Chạy BBOX_DETECTOR và/hoặc SEGM_DETECTOR trên ảnh đầu vào để tạo SEGS. "
+        "Nếu nối cả bbox lẫn segm, mask segm được AND vào vùng bbox. "
+        "Nối thêm SAM_MODEL để refine mask (dùng khi chỉ có model bbox, ví dụ khuôn mặt). "
+        "Kèm ảnh cắt từng vùng để xem trước."
+    )
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -88,20 +93,76 @@ class ShankDetectorSEGS:
                     "tooltip": "Nối BBOX_DETECTOR từ Ultralytics Detector Provider.",
                 }),
                 "segm_detector": ("SEGM_DETECTOR", {
-                    "tooltip": "Nối SEGM_DETECTOR từ Ultralytics Detector Provider (ưu tiên khi là model segm hợp lệ).",
+                    "tooltip": "Nối SEGM_DETECTOR từ Ultralytics Detector Provider. Khi có cả bbox, mask segm được AND vào vùng bbox.",
+                }),
+                "sam_model_opt": ("SAM_MODEL", {
+                    "tooltip": "Tùy chọn. Khi nối SAM, mask của từng vùng được refine bằng SAM (dùng cho model chỉ có bbox như khuôn mặt).",
+                }),
+                "sam_detection_hint": (["center-1", "horizontal-2", "vertical-2", "rect-4", "diamond-4", "mask-area", "mask-points", "mask-point-bbox", "none"], {
+                    "default": "center-1",
+                    "tooltip": "Cách tạo điểm/khung gợi ý cho SAM từ vùng phát hiện.",
+                }),
+                "sam_dilation": ("INT", {
+                    "default": 0, "min": -512, "max": 512, "step": 1,
+                    "tooltip": "Mở rộng (hoặc thu hẹp) mask SAM theo pixel.",
+                }),
+                "sam_threshold": ("FLOAT", {
+                    "default": 0.93, "min": 0.0, "max": 1.0, "step": 0.01,
+                    "tooltip": "Ngưỡng tin cậy tối thiểu của mask SAM.",
+                }),
+                "sam_bbox_expansion": ("INT", {
+                    "default": 0, "min": 0, "max": 1000, "step": 1,
+                    "tooltip": "Mở rộng bbox trước khi đưa vào SAM.",
+                }),
+                "sam_mask_hint_threshold": ("FLOAT", {
+                    "default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01,
+                    "tooltip": "Ngưỡng tin cậy cho mask hint khi dùng detection hint dạng mask.",
+                }),
+                "sam_mask_hint_use_negative": (["False", "Small", "Outter"], {
+                    "default": "False",
+                    "tooltip": "Cách dùng điểm/mask âm (nền) khi tạo hint cho SAM.",
                 }),
                 "detailer_hook": ("DETAILER_HOOK", {"tooltip": "Detailer hook tùy chọn."}),
             },
         }
 
     def detect(self, image, threshold, dilation, crop_factor, drop_size,
-               bbox_detector=None, segm_detector=None, detailer_hook=None):
-        detector = segm_detector if hasattr(segm_detector, "detect") else None
-        if detector is None and hasattr(bbox_detector, "detect"):
-            detector = bbox_detector
-        if detector is None:
+               bbox_detector=None, segm_detector=None, sam_model_opt=None,
+               sam_detection_hint="center-1", sam_dilation=0, sam_threshold=0.93,
+               sam_bbox_expansion=0, sam_mask_hint_threshold=0.7,
+               sam_mask_hint_use_negative="False", detailer_hook=None):
+        has_bbox = hasattr(bbox_detector, "detect")
+        has_segm = hasattr(segm_detector, "detect")
+        if not has_bbox and not has_segm:
             raise ValueError("Cần nối ít nhất một BBOX_DETECTOR hoặc SEGM_DETECTOR hợp lệ.")
-        segs = detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook)
+
+        if has_bbox:
+            segs = bbox_detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook)
+            if has_segm:
+                from ._impact_detailer import core
+
+                segm_segs = segm_detector.detect(image, threshold, dilation, crop_factor, drop_size)
+                if getattr(segm_detector, "override_bbox_by_segm", False):
+                    segs = segm_segs
+                else:
+                    segm_mask = core.segs_to_combined_mask(segm_segs)
+                    segs = core.segs_bitwise_and_mask(segs, segm_mask)
+        else:
+            segs = segm_detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook)
+
+        if sam_model_opt is not None:
+            from ._impact_detailer import core
+
+            sam_mask = core.make_sam_mask(
+                sam_model_opt, segs, image, sam_detection_hint, sam_dilation,
+                sam_threshold, sam_bbox_expansion, sam_mask_hint_threshold,
+                sam_mask_hint_use_negative,
+            )
+            segs = core.segs_bitwise_and_mask(segs, sam_mask)
+
+        if not isinstance(segs, tuple) or len(segs) != 2:
+            segs = ((int(image.shape[1]), int(image.shape[2])), [])
+
         cropped_refined, cropped_enhanced = self._build_crop_previews(segs)
         return (segs, cropped_refined, cropped_enhanced)
 
