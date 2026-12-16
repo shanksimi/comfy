@@ -1,10 +1,12 @@
 # Detailer For Each node - adapted from ComfyUI Impact Pack
 # Enhances details by inpainting each region within the detected area bundle (SEGS)
 import logging
+
+import comfy.samplers
 import torch
 
 from ._impact_detailer.detailer import DetailerForEach
-from ._impact_detailer import utils
+from ._impact_detailer import core, utils
 
 
 class ShankDetailerForEach:
@@ -48,8 +50,8 @@ class ShankDetailerForEach:
                 "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Seed ngẫu nhiên cho việc lấy mẫu."}),
                 "steps": ("INT", {"default": 20, "min": 1, "max": 10000, "tooltip": "Số bước lấy mẫu."}),
                 "cfg": ("FLOAT", {"default": 8.0, "min": 0.0, "max": 100.0, "tooltip": "Giá trị CFG scale."}),
-                "sampler_name": ("STRING", {"default": "euler", "tooltip": "Tên bộ lấy mẫu (sampler)."}),
-                "scheduler": ("STRING", {"default": "normal", "tooltip": "Lịch trình sigma (scheduler)."}),
+                "sampler_name": (comfy.samplers.KSampler.SAMPLERS, {"tooltip": "Tên bộ lấy mẫu (sampler)."}),
+                "scheduler": (core.get_schedulers(), {"tooltip": "Lịch trình sigma (scheduler)."}),
                 "positive": ("CONDITIONING", {"tooltip": "Điều kiện tích brabe (positive conditioning)."}),
                 "negative": ("CONDITIONING", {"tooltip": "Điều kiện tiêu cực (negative conditioning)."}),
                 "denoise": ("FLOAT", {"default": 0.5, "min": 0.0001, "max": 1.0, "step": 0.01, "tooltip": "Mức độ giảm nhiễm (denoise)."}),

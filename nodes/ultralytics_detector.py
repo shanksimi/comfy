@@ -136,21 +136,41 @@ class ShankDetectorSEGS:
         if not has_bbox and not has_segm:
             raise ValueError("Cần nối ít nhất một BBOX_DETECTOR hoặc SEGM_DETECTOR hợp lệ.")
 
+        if image.dim() == 3:
+            image = image.unsqueeze(0)
+        if image.dim() != 4 or image.shape[0] != 1:
+            raise ValueError(
+                f"ShankDetectorSEGS chỉ hỗ trợ 1 ảnh mỗi lần (nhận batch={image.shape[0] if image.dim() == 4 else image.shape}). "
+                "Hãy tách batch bằng ShankBatchToImage trước khi nối vào."
+            )
+
         if has_bbox:
-            segs = bbox_detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook)
+            segs = self._normalize_segs(
+                bbox_detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook),
+                image,
+            )
             if has_segm:
                 from ._impact_detailer import core
 
-                segm_segs = segm_detector.detect(image, threshold, dilation, crop_factor, drop_size)
-                if getattr(segm_detector, "override_bbox_by_segm", False):
+                override_bbox = getattr(segm_detector, "override_bbox_by_segm", False)
+                segm_hook = detailer_hook if override_bbox else None
+                segm_segs = self._normalize_segs(
+                    segm_detector.detect(image, threshold, dilation, crop_factor, drop_size, segm_hook),
+                    image,
+                )
+                if override_bbox:
                     segs = segm_segs
-                else:
+                elif segs[1]:
                     segm_mask = core.segs_to_combined_mask(segm_segs)
-                    segs = core.segs_bitwise_and_mask(segs, segm_mask)
+                    segs = self._normalize_segs(core.segs_bitwise_and_mask(segs, segm_mask), image)
+                    segs = self._filter_non_empty_segs(segs)
         else:
-            segs = segm_detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook)
+            segs = self._normalize_segs(
+                segm_detector.detect(image, threshold, dilation, crop_factor, drop_size, detailer_hook),
+                image,
+            )
 
-        if sam_model_opt is not None:
+        if sam_model_opt is not None and segs[1]:
             from ._impact_detailer import core
 
             sam_mask = core.make_sam_mask(
@@ -158,13 +178,34 @@ class ShankDetectorSEGS:
                 sam_threshold, sam_bbox_expansion, sam_mask_hint_threshold,
                 sam_mask_hint_use_negative,
             )
-            segs = core.segs_bitwise_and_mask(segs, sam_mask)
-
-        if not isinstance(segs, tuple) or len(segs) != 2:
-            segs = ((int(image.shape[1]), int(image.shape[2])), [])
+            segs = self._normalize_segs(core.segs_bitwise_and_mask(segs, sam_mask), image)
+            segs = self._filter_non_empty_segs(segs)
 
         cropped_refined, cropped_enhanced = self._build_crop_previews(segs)
         return (segs, cropped_refined, cropped_enhanced)
+
+    @staticmethod
+    def _normalize_segs(segs, image):
+        if not isinstance(segs, tuple) or len(segs) != 2:
+            return ((int(image.shape[1]), int(image.shape[2])), [])
+        return segs
+
+    @staticmethod
+    def _filter_non_empty_segs(segs):
+        import numpy as np
+        import torch
+
+        shape, items = segs
+        kept = []
+        for seg in items:
+            mask = seg.cropped_mask
+            if mask is None:
+                kept.append(seg)
+                continue
+            has_fg = bool((mask > 0).any().item()) if torch.is_tensor(mask) else bool(np.any(np.asarray(mask) > 0))
+            if has_fg:
+                kept.append(seg)
+        return (shape, kept)
 
     @staticmethod
     def _build_crop_previews(segs):
