@@ -585,7 +585,7 @@ app.registerExtension({
       // uu tien gia tri that su dang hien trong o text (tranh doc gia tri cu)
       const dom = w.inputEl || w.element;
       let raw = w.value;
-      if (dom && typeof dom.value === "string" && dom.value.trim()) raw = dom.value;
+      if (dom && typeof dom.value === "string") raw = dom.value;
       const seen = new Set();
       return String(raw || "").split("\n").map((s) => s.trim()).filter((s) => {
         if (!s || seen.has(s)) return false;
